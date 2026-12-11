@@ -513,37 +513,51 @@ export function RecordsSearch() {
   )
 }
 
+type SortCol = 'title' | 'type_label' | 'meeting_date' | 'page_count'
+const COLUMNS: { col: SortCol; label: string; firstAsc: boolean; right?: boolean; asc: string; desc: string }[] = [
+  { col: 'title', label: 'Document', firstAsc: true, asc: 'sorted by name, A to Z', desc: 'sorted by name, Z to A' },
+  { col: 'type_label', label: 'Type', firstAsc: true, asc: 'sorted by type, A to Z', desc: 'sorted by type, Z to A' },
+  { col: 'meeting_date', label: 'Meeting date', firstAsc: false, asc: 'oldest first', desc: 'newest first' },
+  { col: 'page_count', label: 'Pages', firstAsc: false, right: true, asc: 'shortest first', desc: 'longest first' },
+]
+
 function Library({ audio }: { audio: Record<number, string[]> }) {
   const [docs, setDocs] = useState<LibDoc[]>([])
   const [total, setTotal] = useState(0)
   const [err, setErr] = useState(false)
   const [loading, setLoading] = useState(true)
   const offset = useRef(0)
-  const started = useRef(false)
+  const seq = useRef(0)
+  const [sort, setSort] = useState<{ col: SortCol; asc: boolean }>({ col: 'meeting_date', asc: false })
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (by: { col: SortCol; asc: boolean }, reset: boolean) => {
+    // A newer request (another header click) makes older replies irrelevant.
+    const mine = ++seq.current
+    if (reset) offset.current = 0
     try {
       const r = await fetch(
-        `${BASE}/rest/v1/documents?select=id,title,doc_type,meeting_date,page_count,storage_path&order=meeting_date.desc.nullslast,id.desc`,
+        `${BASE}/rest/v1/documents?select=id,title,doc_type,meeting_date,page_count,storage_path&order=${by.col}.${by.asc ? 'asc' : 'desc'}.nullslast,id.desc`,
         { headers: { apikey: KEY, Prefer: 'count=exact', Range: `${offset.current}-${offset.current + LIB - 1}` } },
       )
+      if (!r.ok) throw new Error('HTTP ' + r.status)
       const cr = r.headers.get('content-range')
       if (cr && cr.includes('/')) setTotal(+cr.split('/')[1] || 0)
       const rows: LibDoc[] = await r.json()
+      if (mine !== seq.current) return
       offset.current += rows.length
-      setDocs((d) => [...d, ...rows])
+      setDocs((d) => (reset ? rows : [...d, ...rows]))
     } catch {
+      if (mine !== seq.current) return
       setErr(true)
     }
     setLoading(false)
   }, [])
 
   useEffect(() => {
-    if (started.current) return
-    started.current = true
-    void load()
-  }, [load])
+    void load(sort, true)
+  }, [load, sort])
+
+  const active = COLUMNS.find((c) => c.col === sort.col)!
 
   return (
     <section className="mt-12" aria-labelledby="lib-h">
@@ -552,10 +566,29 @@ function Library({ audio }: { audio: Record<number, string[]> }) {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-(--sand) text-left font-mono text-xs uppercase tracking-wider text-(--ink)/60">
-              <th className="whitespace-nowrap px-3.5 py-2.5 font-medium">Document</th>
-              <th className="whitespace-nowrap px-3.5 py-2.5 font-medium">Type</th>
-              <th className="whitespace-nowrap px-3.5 py-2.5 font-medium">Meeting date</th>
-              <th className="px-3.5 py-2.5 text-right font-medium">Pages</th>
+              {COLUMNS.map((c) => {
+                const on = sort.col === c.col
+                return (
+                  <th
+                    key={c.col}
+                    aria-sort={on ? (sort.asc ? 'ascending' : 'descending') : 'none'}
+                    className={`whitespace-nowrap px-3.5 py-2.5 font-medium ${c.right ? 'text-right' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoading(true)
+                        setErr(false)
+                        setSort(on ? { col: c.col, asc: !sort.asc } : { col: c.col, asc: c.firstAsc })
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider hover:text-(--lake) ${on ? 'text-(--lake)' : ''}`}
+                    >
+                      {c.label}
+                      <span aria-hidden="true" className={on ? '' : 'opacity-40'}>{on ? (sort.asc ? '↑' : '↓') : '↕'}</span>
+                    </button>
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           <tbody>
@@ -579,14 +612,17 @@ function Library({ audio }: { audio: Record<number, string[]> }) {
       </div>
       {total > 0 && (
         <p className="mt-2.5 text-sm text-(--ink)/60">
-          Showing {docs.length.toLocaleString()} of {total.toLocaleString()} documents, newest first.
+          Showing {docs.length.toLocaleString()} of {total.toLocaleString()} documents, {sort.asc ? active.asc : active.desc}.
         </p>
       )}
       {docs.length < total && (
         <button
           type="button"
           disabled={loading}
-          onClick={() => void load()}
+          onClick={() => {
+            setLoading(true)
+            void load(sort, false)
+          }}
           className="mx-auto mt-4 block rounded-md border-[1.5px] border-(--lake) px-6 py-2.5 font-semibold text-(--lake) hover:bg-(--lake)/5 disabled:opacity-50"
         >
           Show more documents
