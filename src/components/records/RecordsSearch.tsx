@@ -95,6 +95,20 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return r.json()
 }
 
+/** Links to the source recording, for the few documents that have one (machine transcripts). */
+function AudioLinks({ paths }: { paths?: string[] }) {
+  if (!paths?.length) return null
+  return (
+    <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+      {paths.map((p, i) => (
+        <a key={p} href={pdfUrl(p)} target="_blank" rel="noopener" className="text-(--lake) hover:underline">
+          ▶ Listen to the recording{paths.length > 1 ? `, part ${i + 1} of ${paths.length}` : ''}
+        </a>
+      ))}
+    </span>
+  )
+}
+
 /** Turn a snippet from the database (with <mark> tags) into safe React nodes. */
 function Snippet({ html }: { html: string }) {
   const parts = html.split(/<mark>([\s\S]*?)<\/mark>/)
@@ -129,6 +143,13 @@ export function RecordsSearch() {
   const [emptyResult, setEmptyResult] = useState(false)
   const seq = useRef(0)
   const offset = useRef(0)
+  const [audio, setAudio] = useState<Record<number, string[]>>({})
+
+  useEffect(() => {
+    api<{ id: number; audio_paths: string[] }[]>('/rest/v1/documents?select=id,audio_paths&audio_paths=not.is.null')
+      .then((rows) => setAudio(Object.fromEntries(rows.map((r) => [r.id, r.audio_paths]))))
+      .catch(() => {})
+  }, [])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((s) => ({ ...s, [k]: v }))
 
@@ -472,6 +493,7 @@ export function RecordsSearch() {
               <a href={url} target="_blank" rel="noopener" className="mt-2.5 inline-block text-sm font-semibold text-(--lake)">
                 Open original PDF at page {h.page_number} →
               </a>
+              <AudioLinks paths={audio[h.document_id]} />
             </li>
           )
         })}
@@ -486,12 +508,12 @@ export function RecordsSearch() {
         </button>
       )}
 
-      <Library />
+      <Library audio={audio} />
     </div>
   )
 }
 
-function Library() {
+function Library({ audio }: { audio: Record<number, string[]> }) {
   const [docs, setDocs] = useState<LibDoc[]>([])
   const [total, setTotal] = useState(0)
   const [err, setErr] = useState(false)
@@ -545,6 +567,7 @@ function Library() {
                   {d.storage_path ? (
                     <a href={pdfUrl(d.storage_path)} target="_blank" rel="noopener" className="font-medium text-(--lake) hover:underline">{d.title}</a>
                   ) : d.title}
+                  <AudioLinks paths={audio[d.id]} />
                 </td>
                 <td className="px-3.5 py-2.5">{TYPES[d.doc_type] || d.doc_type}</td>
                 <td className="whitespace-nowrap px-3.5 py-2.5">{fmtDate(d.meeting_date)}</td>
