@@ -513,12 +513,13 @@ export function RecordsSearch() {
   )
 }
 
-type SortCol = 'title' | 'type_label' | 'meeting_date' | 'page_count'
+type SortCol = 'title' | 'type_label' | 'meeting_date' | 'page_count' | 'audio_paths'
 const COLUMNS: { col: SortCol; label: string; firstAsc: boolean; right?: boolean; asc: string; desc: string }[] = [
   { col: 'title', label: 'Document', firstAsc: true, asc: 'sorted by name, A to Z', desc: 'sorted by name, Z to A' },
   { col: 'type_label', label: 'Type', firstAsc: true, asc: 'sorted by type, A to Z', desc: 'sorted by type, Z to A' },
   { col: 'meeting_date', label: 'Meeting date', firstAsc: false, asc: 'oldest first', desc: 'newest first' },
   { col: 'page_count', label: 'Pages', firstAsc: false, right: true, asc: 'shortest first', desc: 'longest first' },
+  { col: 'audio_paths', label: 'Audio', firstAsc: false, asc: 'recordings last', desc: 'recordings first' },
 ]
 
 function Library({ audio }: { audio: Record<number, string[]> }) {
@@ -536,7 +537,7 @@ function Library({ audio }: { audio: Record<number, string[]> }) {
     if (reset) offset.current = 0
     try {
       const r = await fetch(
-        `${BASE}/rest/v1/documents?select=id,title,doc_type,meeting_date,page_count,storage_path&order=${by.col}.${by.asc ? 'asc' : 'desc'}.nullslast,id.desc`,
+        `${BASE}/rest/v1/documents?select=id,title,doc_type,meeting_date,page_count,storage_path&order=${by.col}.${by.asc ? 'asc' : 'desc'}.${by.col === 'audio_paths' && by.asc ? 'nullsfirst' : 'nullslast'},id.desc`,
         { headers: { apikey: KEY, Prefer: 'count=exact', Range: `${offset.current}-${offset.current + LIB - 1}` } },
       )
       if (!r.ok) throw new Error('HTTP ' + r.status)
@@ -592,19 +593,25 @@ function Library({ audio }: { audio: Record<number, string[]> }) {
             </tr>
           </thead>
           <tbody>
-            {err && <tr><td colSpan={4} className="px-3.5 py-3">The document list could not be loaded.</td></tr>}
-            {!err && !docs.length && loading && <tr><td colSpan={4} className="px-3.5 py-3">Loading…</td></tr>}
+            {err && <tr><td colSpan={5} className="px-3.5 py-3">The document list could not be loaded.</td></tr>}
+            {!err && !docs.length && loading && <tr><td colSpan={5} className="px-3.5 py-3">Loading…</td></tr>}
             {docs.map((d) => (
               <tr key={d.id} className="border-b border-(--sand) align-top last:border-0">
                 <td className="px-3.5 py-2.5">
                   {d.storage_path ? (
                     <a href={pdfUrl(d.storage_path)} target="_blank" rel="noopener" className="font-medium text-(--lake) hover:underline">{d.title}</a>
                   ) : d.title}
-                  <AudioLinks paths={audio[d.id]} />
                 </td>
                 <td className="px-3.5 py-2.5">{TYPES[d.doc_type] || d.doc_type}</td>
                 <td className="whitespace-nowrap px-3.5 py-2.5">{fmtDate(d.meeting_date)}</td>
                 <td className="px-3.5 py-2.5 text-right tabular-nums">{d.page_count ?? ''}</td>
+                <td className="whitespace-nowrap px-3.5 py-2.5">
+                  {audio[d.id]?.map((p, i) => (
+                    <a key={p} href={pdfUrl(p)} target="_blank" rel="noopener" className="mr-2.5 font-semibold text-(--lake) hover:underline">
+                      ▶ {audio[d.id].length > 1 ? `Part ${i + 1}` : 'Listen'}
+                    </a>
+                  ))}
+                </td>
               </tr>
             ))}
           </tbody>
