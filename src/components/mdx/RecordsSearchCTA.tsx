@@ -8,11 +8,11 @@ export function RecordsSearchCTA() {
         Free public tool
       </p>
       <h2 className="mt-2 font-display text-xl font-bold text-(--forest) sm:text-2xl">
-        Search every Lake Lure town meeting document
+        Search our database of Lake Lure town records
       </h2>
       <p className="mt-2 max-w-2xl text-(--ink)/80">
-        Minutes, agendas and meeting packets going back to 2021, saved in our own archive so they
-        stay available. Search a name, a street, a project or a phrase, and jump straight to the
+        Minutes, agendas, meeting packets and other records, some going back to 1927, saved in our
+        own archive so they stay available. Search a name, a street, a project or a phrase, and jump straight to the
         page in the original PDF.
       </p>
       <Link

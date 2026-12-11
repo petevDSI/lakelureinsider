@@ -5,7 +5,7 @@ import { RecordsSearch } from '@/components/records/RecordsSearch'
 export const metadata: Metadata = {
   title: 'Lake Lure Town Records Search — Minutes, Agendas & Packets',
   description:
-    'A free, searchable archive of Town of Lake Lure meeting minutes, agendas and agenda packets since 2021. Search by name, place, project or keyword and open the original PDF at the right page.',
+    'A free, searchable archive of Town of Lake Lure meeting minutes, agendas, packets and other records, some dating to 1927. Search by name, place, project or keyword and open the original PDF at the right page.',
   alternates: { canonical: '/records' },
 }
 
