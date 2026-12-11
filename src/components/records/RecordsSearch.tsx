@@ -31,6 +31,7 @@ interface Hit {
   meeting_date: string | null
   page_number: number
   snippet: string
+  rank: number
   storage_path: string | null
   source_url: string | null
   total: number
@@ -219,7 +220,7 @@ export function RecordsSearch() {
       setStatus('Searching…')
       setReads(describe(form, t))
       try {
-        const rows = await api<Hit[]>('/rest/v1/rpc/search_advanced', {
+        const params = {
           ...x,
           p_board: form.board || null,
           p_doc_type: form.type || null,
@@ -229,7 +230,15 @@ export function RecordsSearch() {
           p_sort: form.sort,
           p_limit: PAGE,
           p_offset: offset.current,
-        })
+        }
+        const query = () => api<Hit[]>('/rest/v1/rpc/search_advanced', params)
+        // The first search after a quiet spell can time out while the database warms up,
+        // so try again, up to twice, before reporting a failure.
+        const again = () => {
+          if (mine !== seq.current) throw new Error('superseded')
+          return query()
+        }
+        const rows = await query().catch(again).catch(again)
         if (mine !== seq.current) return
         if (reset && !rows.length) {
           setEmptyResult(true)
@@ -242,7 +251,11 @@ export function RecordsSearch() {
         const tot = rows.length ? Number(rows[0].total) : total
         setTotal(tot)
         const unit = form.once ? 'document' : 'page'
-        const order = { best: 'best matches first', newest: 'newest first', oldest: 'oldest first' }[form.sort]
+        // Very common words come back unranked (rank 0), listed by date.
+        const byDate = form.sort === 'best' && rows.length > 0 && rows.every((r) => Number(r.rank) === 0)
+        const order = byDate
+          ? 'newest first (too common to rank by best match)'
+          : { best: 'best matches first', newest: 'newest first', oldest: 'oldest first' }[form.sort]
         setStatus(`${tot.toLocaleString()} matching ${unit}${tot === 1 ? '' : 's'} · showing ${offset.current.toLocaleString()}, ${order}`)
       } catch {
         if (mine !== seq.current) return
