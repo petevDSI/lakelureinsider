@@ -56,6 +56,10 @@ export const metadata: Metadata = {
       'application/rss+xml': '/feed.xml',
     },
   },
+  // Awin affiliate-network site verification
+  other: {
+    verification: '45f1413f246fe15cbd3389a6729dcd7f',
+  },
 }
 
 export default function RootLayout({
